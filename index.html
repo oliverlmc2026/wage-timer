@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-HK">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>人工計時器</title>
+<meta name="claude:search" content="A live wage timer: enter an hourly rate and the time work started, and the page counts up the money earned second by second. It shows hours worked, break time and rate per minute, with buttons to start now (with confirmation), pause for a break, clock off with a confirmation dialog, and reset. Also known as a pay counter, salary clock or earnings tracker.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;700&family=Red+Hat+Text:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#070f26);--ink:light-dark(#0b1f4b,#e8ecf7);--band:#0b1f4b;--acc:#e0115f;--panel:light-dark(#f3f5fa,#0f1a3a);--line:light-dark(#d6dbe8,#22305a);--muted:light-dark(#4a5677,#a3aecb)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Red Hat Text",system-ui,"PingFang HK","Microsoft JhengHei",sans-serif;overflow-x:clip}
+header{background:var(--band);color:#fff;padding:20px 16px}
+header h1{font:700 clamp(28px,5vw,40px)/1.05 "Red Hat Display",system-ui,sans-serif;margin:0 auto;max-width:960px}
+main{max-width:960px;margin:0 auto;padding:24px 16px 48px;display:grid;gap:24px}
+.hero{background:var(--band);color:#fff;border-radius:16px;padding:28px 24px;display:grid;gap:8px}
+.hero .lab{color:#b9c3e0;font-size:15px}
+#money{font:700 clamp(48px,13vw,104px)/1 "Red Hat Display",system-ui,sans-serif;color:#fff;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#money .c{color:var(--acc)}
+#status{font-size:15px;color:#b9c3e0}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:12px}
+.stats div{border-top:1px solid #2b3d6e;padding-top:8px}
+.stats b{display:block;font:700 22px/1.2 "Red Hat Display",sans-serif;font-variant-numeric:tabular-nums}
+.stats span{font-size:13px;color:#b9c3e0}
+form{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;background:var(--panel);border-radius:16px;padding:20px}
+label{display:grid;gap:6px;font-weight:500}
+label small{font-weight:400;color:var(--muted);font-size:13px}
+.row{display:flex;gap:8px}
+input,select{font:16px "Red Hat Text",sans-serif;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);width:100%}
+select{width:auto;flex:none}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.btns{display:flex;flex-wrap:wrap;gap:12px}
+button{font:500 16px "Red Hat Text",sans-serif;min-height:44px;padding:10px 20px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button.brk{background:#0b1f4b;border-color:#0b1f4b;color:#fff}button.brk[aria-pressed=true]{background:#f4b400;border-color:#f4b400;color:#0b1f4b}
+.hero.rest #money{opacity:.6}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+dialog{border:0;border-radius:16px;padding:24px;max-width:min(400px,calc(100vw - 32px));background:var(--bg);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.35)}
+dialog::backdrop{background:rgba(7,15,38,.6)}
+dialog h2{font:700 24px/1.2 "Red Hat Display",sans-serif;margin:0 0 8px}
+dialog p{margin:0 0 20px}
+.note{font-size:13px;color:var(--muted);margin:0}
+@media(max-width:520px){.stats{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<header><h1>人工計時器</h1></header>
+<main>
+<section class="hero" aria-live="polite">
+<div class="lab">今日到而家賺咗</div>
+<div id="money">$0<span class="c">.00</span></div>
+<div id="status">輸入時薪同開工時間就會自動計</div>
+<div class="stats">
+<div><b id="worked">0:00:00</b><span>已計工時</span></div>
+<div><b id="rested">0:00:00</b><span>已休息</span></div>
+<div><b id="perMin">$0.00</b><span>每分鐘</span></div>
+</div>
+</section>
+
+<div class="btns">
+<button type="button" class="pri" id="nowBtn">而家開工</button>
+<button type="button" class="brk" id="brkBtn" aria-pressed="false">開始休息</button>
+<button type="button" id="stopBtn">收工</button>
+<button type="button" id="resetBtn">重設</button>
+</div>
+
+<form id="f">
+<label>時薪
+<span class="row">
+<select id="cur" aria-label="貨幣"><option value="HK$">HK$</option><option value="£">£</option><option value="$">$</option><option value="NT$">NT$</option><option value="¥">¥</option><option value="€">€</option></select>
+<input id="rate" type="number" inputmode="decimal" min="0" step="0.01" placeholder="例如 60">
+</span>
+</label>
+<label>開工時間
+<input id="start" type="time" step="60">
+</label>
+<label>收工時間 <small>可以預先填，到鐘自動停；留空就一直計</small>
+<input id="end" type="time" step="60">
+</label>
+<label>額外無薪休息 <small>分鐘，忘記撳休息掣時可以喺度補</small>
+<input id="brk" type="number" inputmode="numeric" min="0" step="1" placeholder="0">
+</label>
+</form>
+<dialog id="dlg" aria-labelledby="dlgT">
+<h2 id="dlgT">確定收工？</h2>
+<p id="dlgP">收工之後會停止計人工。</p>
+<div class="btns"><button type="button" class="pri" id="okBtn">確定收工</button><button type="button" id="noBtn">繼續做</button></div>
+</dialog>
+<p class="note">填好時薪同開工時間就會自動開始計，唔使撳掣；時間未到會等到鐘先開始。每日打開都會用同一個時間計當日人工。休息期間人工會暫停計，撳「結束休息」就繼續。資料只存喺你呢部機嘅瀏覽器，下次打開會記得。</p>
+</main>
+<script>
+{
+const $=i=>document.getElementById(i);
+const KEY='wage-timer-v1';
+const ids=['cur','rate','start','end','brk'];
+const BK='wage-timer-breaks-v1';
+let breaks=[];try{breaks=JSON.parse(localStorage.getItem(BK)||'[]')}catch(e){}
+const saveB=()=>{try{localStorage.setItem(BK,JSON.stringify(breaks))}catch(e){}};
+const onBreak=()=>breaks.length&&!breaks[breaks.length-1].e;
+const fmtT=sec=>`${Math.floor(sec/3600)}:${pad(Math.floor(sec%3600/60))}:${pad(Math.floor(sec%60))}`;
+const pad=n=>String(n).padStart(2,'0');
+const toLocal=d=>`${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const at=hm=>{const[h,m]=hm.split(':').map(Number),d=new Date();d.setHours(h,m,0,0);return d};
+const fmt=(n,dp=2)=>n.toLocaleString('en-GB',{minimumFractionDigits:dp,maximumFractionDigits:dp});
+
+function save(){try{localStorage.setItem(KEY,JSON.stringify(Object.fromEntries(ids.map(i=>[i,$(i).value]))))}catch(e){}}
+function load(){try{const s=JSON.parse(localStorage.getItem(KEY)||'{}');ids.forEach(i=>{let v=s[i];if(v!=null){if(/T/.test(v))v=v.slice(11,16);$(i).value=v}})}catch(e){}}
+
+function tick(){
+ const cur=$('cur').value,rate=parseFloat($('rate').value)||0,st=$('start').value,en=$('end').value;
+ const brk=(parseFloat($('brk').value)||0)*60;
+ let sec=0,msg,rest=0;
+ if(!st){msg='輸入時薪同開工時間就會自動計'}
+ else{
+  const now=new Date();let s=at(st);if(s-now>432e5)s=new Date(+s-864e5);let e=en?at(en):now;if(en&&e<=s)e=new Date(+e+864e5);
+  const stop=e<now?e:now;
+  if(s>now){msg=`已設定好，${pad(s.getHours())}:${pad(s.getMinutes())} 會自動開始計`}
+  else{
+   rest=breaks.reduce((a,b)=>{const x=Math.max(b.s,+s),y=Math.min(b.e||Date.now(),+stop);return a+Math.max(0,(y-x)/1000)},0);
+   sec=Math.max(0,(stop-s)/1000-brk-rest);
+   msg=en&&e<=now?`已收工（${pad(s.getHours())}:${pad(s.getMinutes())} 至 ${pad(e.getHours())}:${pad(e.getMinutes())}）`:`由 ${pad(s.getHours())}:${pad(s.getMinutes())} 開始計緊`;
+   if(onBreak()&&!(en&&e<=now))msg='休息緊，人工暫停計';
+   if(!rate)msg+='，記得填時薪';
+  }
+ }
+ const pay=sec/3600*rate,[w,d]=fmt(pay).split('.');
+ $('money').innerHTML='';
+ $('money').append(cur+w);
+ const c=document.createElement('span');c.className='c';c.textContent='.'+d;$('money').append(c);
+ $('worked').textContent=fmtT(sec);
+ $('rested').textContent=fmtT(rest+brk);
+ const ob=onBreak();$('brkBtn').setAttribute('aria-pressed',ob);$('brkBtn').textContent=ob?'結束休息':'開始休息';document.querySelector('.hero').classList.toggle('rest',ob);
+ $('perMin').textContent=cur+fmt(rate/60);
+ $('status').textContent=msg;
+}
+
+load();
+$('f').addEventListener('input',()=>{save();tick()});
+$('f').addEventListener('submit',e=>e.preventDefault());
+const dlg=$('dlg');let onOk=null;
+const ask=(t,p,ok,no,fn)=>{$('dlgT').textContent=t;$('dlgP').textContent=p;$('okBtn').textContent=ok;$('noBtn').textContent=no;onOk=fn;dlg.showModal();$('noBtn').focus()};
+$('nowBtn').addEventListener('click',()=>ask('確定而家開工？',`開工時間會設定為 ${toLocal(new Date())}，之前嘅開工、收工同休息記錄會清走，由零開始計。`,'確定開工','取消',()=>{breaks=[];saveB();$('start').value=toLocal(new Date());$('end').value='';save();tick()}));
+$('brkBtn').addEventListener('click',()=>{if(!$('start').value)$('start').value=toLocal(new Date()),save();if(onBreak())breaks[breaks.length-1].e=Date.now();else breaks.push({s:Date.now()});saveB();tick()});
+$('stopBtn').addEventListener('click',()=>{if(!$('start').value)return;ask('確定收工？',`而家已賺 ${$('money').textContent}，做咗 ${$('worked').textContent}。收工之後會停止計人工。`,'確定收工','繼續做',()=>{if(onBreak()){breaks[breaks.length-1].e=Date.now();saveB()}$('end').value=toLocal(new Date());save();tick()})});
+$('noBtn').addEventListener('click',()=>dlg.close());
+dlg.addEventListener('click',e=>{if(e.target===dlg)dlg.close()});
+$('okBtn').addEventListener('click',()=>{dlg.close();const f=onOk;onOk=null;f&&f()});
+$('resetBtn').addEventListener('click',()=>{breaks=[];saveB();['start','end','brk'].forEach(i=>$(i).value='');save();tick()});
+tick();setInterval(tick,250);
+}
+</script>
+</body>
+</html>
